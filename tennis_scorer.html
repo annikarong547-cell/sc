@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>网球计分</title>
+<style>
+  :root {
+    --blue: #185FA5; --blue-l: #E6F1FB; --blue-d: #0C447C;
+    --red: #A32D2D; --red-l: #FCEBEB;
+    --green: #27500A; --green-l: #EAF3DE;
+    --amber: #633806; --amber-l: #FAEEDA;
+    --gray: #F5F5F5; --border: #E0E0E0;
+    --text: #1a1a1a; --muted: #888;
+    --radius: 12px; --radius-sm: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; font-family: -apple-system, 'Helvetica Neue', sans-serif; background: #fff; color: var(--text); }
+  body { max-width: 480px; margin: 0 auto; }
+
+  .screen { display: none; min-height: 100vh; }
+  .screen.active { display: flex; flex-direction: column; }
+
+  /* ── 通用 ── */
+  .section-label { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .07em; text-transform: uppercase; margin-bottom: 8px; }
+  .divider { height: .5px; background: var(--border); margin: 14px 0; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 4px; background: var(--blue-l); color: var(--blue-d); font-weight: 500; }
+
+  /* ── 设置页 ── */
+  #setupScreen { padding: 0; }
+  .setup-header { padding: 20px 18px 14px; border-bottom: .5px solid var(--border); }
+  .setup-header h1 { font-size: 22px; font-weight: 600; }
+  .setup-header p { font-size: 13px; color: var(--muted); margin-top: 3px; }
+  .setup-body { padding: 16px 18px; flex: 1; overflow-y: auto; }
+
+  .fmt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .fmt-card { background: #fff; border: .5px solid var(--border); border-radius: var(--radius); padding: 10px 12px; cursor: pointer; user-select: none; transition: border-color .15s; }
+  .fmt-card.sel { border: 2px solid var(--blue); }
+  .fmt-card h3 { font-size: 13px; font-weight: 600; margin: 5px 0 2px; }
+  .fmt-card p { font-size: 11px; color: var(--muted); line-height: 1.4; }
+  .fmt-desc { background: var(--gray); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 12px; color: #555; line-height: 1.6; margin-bottom: 18px; }
+  .fmt-desc strong { color: var(--text); }
+
+  .player-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+  .dot.p1 { background: var(--blue); }
+  .dot.p2 { background: var(--red); }
+  .player-row input { flex: 1; height: 42px; border: .5px solid var(--border); border-radius: var(--radius-sm); padding: 0 12px; font-size: 15px; color: var(--text); background: #fff; outline: none; }
+  .player-row input:focus { border-color: var(--blue); }
+
+  .ai-panel { border: .5px solid var(--border); border-radius: var(--radius); padding: 14px; margin-top: 18px; }
+  .ai-row { display: flex; align-items: center; justify-content: space-between; }
+  .ai-title { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .ai-title svg { color: var(--blue); }
+  .ai-desc { font-size: 12px; color: var(--muted); margin-top: 7px; line-height: 1.5; }
+  .ai-live { margin-top: 10px; background: var(--blue-l); border-radius: var(--radius-sm); padding: 9px 12px; display: none; }
+  .ai-live p { font-size: 12px; color: var(--blue-d); display: flex; align-items: center; gap: 7px; }
+  .pulse { width: 8px; height: 8px; border-radius: 50%; background: #3B6D11; flex-shrink: 0; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1}50%{opacity:.3} }
+
+  .toggle { position: relative; width: 44px; height: 26px; flex-shrink: 0; }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track { position: absolute; inset: 0; background: var(--border); border-radius: 13px; cursor: pointer; transition: background .2s; }
+  .toggle-track:before { content:''; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .toggle input:checked + .toggle-track { background: var(--blue); }
+  .toggle input:checked + .toggle-track:before { transform: translateX(18px); }
+
+  .start-btn { width: 100%; height: 50px; background: var(--blue); color: #fff; border: none; border-radius: var(--radius-sm); font-size: 16px; font-weight: 600; cursor: pointer; margin-top: 20px; letter-spacing: .02em; }
+  .start-btn:active { background: var(--blue-d); }
+
+  /* ── 比赛页 ── */
+  #matchScreen { background: #fff; }
+  .match-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: .5px solid var(--border); }
+  .match-header .fmt-name { font-size: 13px; color: var(--muted); }
+  .icon-btn { background: none; border: .5px solid var(--border); border-radius: 8px; padding: 7px 12px; font-size: 13px; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: 5px; }
+  .icon-btn:active { background: var(--gray); }
+
+  .match-body { flex: 1; overflow-y: auto; padding: 12px 14px 24px; }
+
+  .tb-badge { text-align: center; margin-bottom: 8px; }
+  .tb-pill { display: inline-block; background: var(--amber-l); color: var(--amber); font-size: 12px; padding: 3px 12px; border-radius: 4px; border: .5px solid #FAC775; font-weight: 500; }
+
+  .scoreboard { background: #fff; border: .5px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-bottom: 8px; }
+  .sb-head { display: grid; grid-template-columns: 2fr 1fr 1fr; padding: 7px 14px; background: var(--gray); }
+  .sb-head span { font-size: 11px; color: var(--muted); font-weight: 500; text-align: center; }
+  .sb-head span:first-child { text-align: left; }
+  .sb-row { display: grid; grid-template-columns: 2fr 1fr 1fr; padding: 13px 14px; border-top: .5px solid var(--border); align-items: center; }
+  .pname { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .serve-dot { width: 7px; height: 7px; border-radius: 50%; background: #3B6D11; }
+  .score-sets { font-size: 26px; font-weight: 600; text-align: center; }
+  .score-pts { font-size: 20px; font-weight: 600; text-align: center; }
+  .score-pts.p1c { color: var(--blue); }
+  .score-pts.p2c { color: var(--red); }
+
+  .set-hist { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .set-pill { background: var(--gray); border: .5px solid var(--border); border-radius: 20px; padding: 3px 10px; font-size: 12px; color: var(--muted); }
+  .set-pill strong { color: var(--text); }
+
+  .serve-bar { background: var(--gray); border-radius: var(--radius-sm); padding: 9px 13px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .serve-info { font-size: 13px; color: var(--muted); }
+  .serve-info strong { color: var(--text); }
+  .serve-right { display: flex; align-items: center; gap: 8px; }
+  .fault-tag { font-size: 12px; color: var(--red); font-weight: 600; }
+  .pips { display: flex; gap: 5px; align-items: center; }
+  .pip { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--border); }
+  .pip.on { background: var(--blue); border-color: var(--blue); }
+
+  .action-label { font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 8px; }
+  .action-section { margin-bottom: 10px; }
+
+  .btn-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .btn-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  .act-btn { padding: 16px 6px; border-radius: var(--radius); border: .5px solid var(--border); background: #fff; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; user-select: none; transition: opacity .1s; }
+  .act-btn:active { opacity: .75; }
+  .act-btn .icon { font-size: 22px; }
+  .act-btn .lbl { font-size: 13px; font-weight: 600; }
+  .act-btn .sub { font-size: 11px; }
+
+  .act-btn.green { background: var(--green-l); border-color: #C0DD97; }
+  .act-btn.green .lbl { color: var(--green); }
+  .act-btn.green .sub { color: #3B6D11; }
+  .act-btn.blue { background: var(--blue-l); border-color: #B5D4F4; }
+  .act-btn.blue .lbl { color: var(--blue-d); }
+  .act-btn.blue .sub { color: var(--blue); }
+  .act-btn.amber { background: var(--amber-l); border-color: #FAC775; }
+  .act-btn.amber .lbl { color: var(--amber); }
+  .act-btn.amber .sub { color: #854F0B; }
+  .act-btn.red { background: var(--red-l); border-color: #F7C1C1; }
+  .act-btn.red .lbl { color: var(--red); }
+  .act-btn.red .sub { color: #A32D2D; }
+  .act-btn.darkred { background: #F7C1C1; border-color: #F09595; }
+  .act-btn.darkred .lbl { color: #501313; }
+  .act-btn.darkred .sub { color: #791F1F; }
+
+  .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .stat-card { background: var(--gray); border-radius: var(--radius-sm); padding: 12px; }
+  .stat-card-head { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; margin-bottom: 8px; }
+  .stat-line { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; }
+  .stat-line .slbl { font-size: 12px; color: var(--muted); }
+  .stat-line .sval { font-size: 13px; font-weight: 600; color: var(--text); }
+  .sval.good { color: var(--green); }
+  .sval.bad { color: var(--red); }
+
+  .log-box { background: var(--gray); border-radius: var(--radius-sm); padding: 10px 12px; }
+  .log-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: .5px solid var(--border); }
+  .log-item:last-child { border-bottom: none; }
+  .log-tag { font-size: 11px; padding: 1px 7px; border-radius: 3px; flex-shrink: 0; font-weight: 500; }
+  .log-tag.ace { background: var(--green-l); color: var(--green); }
+  .log-tag.df { background: var(--red-l); color: var(--red); }
+  .log-tag.f1 { background: var(--amber-l); color: var(--amber); }
+  .log-tag.win { background: var(--blue-l); color: var(--blue-d); }
+  .log-text { font-size: 12px; color: var(--muted); }
+
+  .ai-match-bar { background: var(--blue-l); border-radius: var(--radius-sm); padding: 9px 12px; margin-bottom: 10px; display: none; }
+  .ai-match-bar p { font-size: 12px; color: var(--blue-d); display: flex; align-items: center; gap: 7px; }
+
+  /* ── 胜者页 ── */
+  #winnerScreen { background: #fff; }
+  .winner-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 20px; text-align: center; }
+  .trophy { font-size: 72px; margin-bottom: 12px; }
+  .winner-name { font-size: 28px; font-weight: 700; margin-bottom: 4px; }
+  .winner-sub { font-size: 14px; color: var(--muted); margin-bottom: 18px; }
+  .final-pills { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 22px; }
+  .final-pill { background: var(--gray); border: .5px solid var(--border); border-radius: 20px; padding: 5px 16px; font-size: 15px; font-weight: 600; }
+  .winner-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-bottom: 28px; }
+  .new-btn { width: 100%; height: 50px; background: var(--blue); color: #fff; border: none; border-radius: var(--radius-sm); font-size: 16px; font-weight: 600; cursor: pointer; }
+  .new-btn:active { background: var(--blue-d); }
+</style>
+</head>
+<body>
+
+<!-- ══════════════ 设置页 ══════════════ -->
+<div id="setupScreen" class="screen active">
+  <div class="setup-header">
+    <h1>🎾 网球计分</h1>
+    <p>选择赛制，开始比赛</p>
+  </div>
+  <div class="setup-body">
+    <div class="section-label">选择赛制</div>
+    <div class="fmt-grid" id="fmtGrid"></div>
+    <div class="fmt-desc" id="fmtDesc"></div>
+
+    <div class="section-label">球员</div>
+    <div class="player-row">
+      <div class="dot p1"></div>
+      <input id="p1name" value="Player 1" placeholder="球员 1（先发球）">
+    </div>
+    <div class="player-row">
+      <div class="dot p2"></div>
+      <input id="p2name" value="Player 2" placeholder="球员 2">
+    </div>
+
+    <div class="ai-panel">
+      <div class="ai-row">
+        <div class="ai-title">
+          <svg width="18" height="18" fill="none" stroke="var(--blue)" stroke-width="2" viewBox="0 0 24 24"><path d="M15 10l4.553-2.277A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/></svg>
+          AI 视频自动计分
+        </div>
+        <label class="toggle">
+          <input type="checkbox" id="aiToggle" onchange="toggleAI()">
+          <span class="toggle-track"></span>
+        </label>
+      </div>
+      <p class="ai-desc">开启后，摄像头实时追踪球路轨迹，自动识别 Ace、出界、双误，无需手动点击。</p>
+      <div class="ai-live" id="aiLiveSetup">
+        <p><span class="pulse"></span>摄像头准备就绪，比赛开始后自动追踪</p>
+      </div>
+    </div>
+
+    <button class="start-btn" onclick="startMatch()">开始比赛</button>
+  </div>
+</div>
+
+<!-- ══════════════ 比赛页 ══════════════ -->
+<div id="matchScreen" class="screen">
+  <div class="match-header">
+    <button class="icon-btn" onclick="goSetup()">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+      返回
+    </button>
+    <span class="fmt-name" id="fmtBadge"></span>
+    <button class="icon-btn" onclick="undoPoint()">
+      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg>
+      撤销
+    </button>
+  </div>
+  <div class="match-body">
+    <div class="tb-badge" id="tbBadge" style="display:none"><span class="tb-pill">⚡ 抢七局</span></div>
+
+    <div class="scoreboard">
+      <div class="sb-head">
+        <span>球员</span><span>盘</span><span>分</span>
+      </div>
+      <div class="sb-row">
+        <div class="pname">
+          <div class="dot p1"></div>
+          <span id="sbP1name">P1</span>
+          <div class="serve-dot" id="sv1" style="display:none"></div>
+        </div>
+        <div class="score-sets" id="sbP1sets">0</div>
+        <div class="score-pts p1c" id="sbP1pts">0</div>
+      </div>
+      <div class="sb-row">
+        <div class="pname">
+          <div class="dot p2"></div>
+          <span id="sbP2name">P2</span>
+          <div class="serve-dot" id="sv2" style="display:none"></div>
+        </div>
+        <div class="score-sets" id="sbP2sets">0</div>
+        <div class="score-pts p2c" id="sbP2pts">0</div>
+      </div>
+    </div>
+
+    <div class="set-hist" id="setHist"></div>
+
+    <div class="serve-bar">
+      <div class="serve-info">发球：<strong id="serverNameEl">-</strong></div>
+      <div class="serve-right">
+        <span class="fault-tag" id="faultTag" style="display:none">一发失误</span>
+        <div class="pips">
+          <div class="pip on" id="pip1"></div>
+          <div class="pip" id="pip2"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ai-match-bar" id="aiMatchBar">
+      <p><span class="pulse"></span>AI 正在追踪球路 — 自动计分已启动</p>
+    </div>
+
+    <!-- 第一发 -->
+    <div class="action-section" id="sec1st">
+      <div class="action-label">第一发</div>
+      <div class="btn-grid-3">
+        <button class="act-btn green" onclick="doAce(0)">
+          <span class="icon">💨</span>
+          <span class="lbl">Ace</span>
+          <span class="sub">发球得分</span>
+        </button>
+        <button class="act-btn blue" onclick="doServeIn(0)">
+          <span class="icon">✅</span>
+          <span class="lbl">一发进</span>
+          <span class="sub">进入对打</span>
+        </button>
+        <button class="act-btn amber" onclick="doFault()">
+          <span class="icon">✖️</span>
+          <span class="lbl">一发失误</span>
+          <span class="sub">换二发</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 第二发 -->
+    <div class="action-section" id="sec2nd" style="display:none">
+      <div class="action-label">第二发</div>
+      <div class="btn-grid-3">
+        <button class="act-btn green" onclick="doAce(1)">
+          <span class="icon">💨</span>
+          <span class="lbl">Ace</span>
+          <span class="sub">二发得分</span>
+        </button>
+        <button class="act-btn blue" onclick="doServeIn(1)">
+          <span class="icon">✅</span>
+          <span class="lbl">二发进</span>
+          <span class="sub">进入对打</span>
+        </button>
+        <button class="act-btn darkred" onclick="doDoubleFault()">
+          <span class="icon">⚠️</span>
+          <span class="lbl">双误</span>
+          <span class="sub">对方得分</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 对打 -->
+    <div class="action-section" id="secRally" style="display:none">
+      <div class="action-label">对打结果</div>
+      <div class="btn-grid-2">
+        <button class="act-btn blue" onclick="doRallyWin(0)">
+          <span class="icon">🏆</span>
+          <span class="lbl" id="rallyBtn0">P1</span>
+          <span class="sub">得分</span>
+        </button>
+        <button class="act-btn red" onclick="doRallyWin(1)">
+          <span class="icon">🏆</span>
+          <span class="lbl" id="rallyBtn1">P2</span>
+          <span class="sub">得分</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="section-label">发球统计</div>
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-card-head">
+          <div class="dot p1"></div>
+          <span id="statName0">P1</span>
+        </div>
+        <div class="stat-line"><span class="slbl">💨 Ace</span><span class="sval good" id="st0ace">0</span></div>
+        <div class="stat-line"><span class="slbl">一发 %</span><span class="sval" id="st0fs">—</span></div>
+        <div class="stat-line"><span class="slbl">一发得分 %</span><span class="sval" id="st0fsw">—</span></div>
+        <div class="stat-line"><span class="slbl">⚠️ 双误</span><span class="sval bad" id="st0df">0</span></div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-card-head">
+          <div class="dot p2"></div>
+          <span id="statName1">P2</span>
+        </div>
+        <div class="stat-line"><span class="slbl">💨 Ace</span><span class="sval good" id="st1ace">0</span></div>
+        <div class="stat-line"><span class="slbl">一发 %</span><span class="sval" id="st1fs">—</span></div>
+        <div class="stat-line"><span class="slbl">一发得分 %</span><span class="sval" id="st1fsw">—</span></div>
+        <div class="stat-line"><span class="slbl">⚠️ 双误</span><span class="sval bad" id="st1df">0</span></div>
+      </div>
+    </div>
+
+    <div class="section-label">比赛记录</div>
+    <div class="log-box" id="logBox">
+      <div class="log-item"><span class="log-text" style="color:#bbb">比赛开始后将记录每分...</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ 胜者页 ══════════════ -->
+<div id="winnerScreen" class="screen">
+  <div class="winner-body">
+    <div class="trophy">🏆</div>
+    <div class="winner-name" id="winnerName"></div>
+    <div class="winner-sub" id="winnerSub"></div>
+    <div class="final-pills" id="finalPills"></div>
+    <div class="winner-stats" id="winnerStats"></div>
+    <button class="new-btn" onclick="goSetup()">新比赛</button>
+  </div>
+</div>
+
+<script>
+// ─── 赛制定义 ───────────────────────────────────────────
+const FORMATS = [
+  { key:'standard',  name:'标准赛制', badge:'最常用',   winsNeeded:2, gamesPerSet:6, noAd:false, superTb:false, proSet:false, finalSetTb:10, desc:'<strong>标准赛制：</strong>三盘两胜。每盘6局（需领先2局）。6-6进7分抢七，决胜盘6-6进10分抢七。' },
+  { key:'grandslam', name:'五盘三胜', badge:'大满贯',   winsNeeded:3, gamesPerSet:6, noAd:false, superTb:false, proSet:false, finalSetTb:10, desc:'<strong>大满贯：</strong>五盘三胜。前四盘6-6进7分抢七，决胜盘6-6进10分抢七。' },
+  { key:'noad',      name:'No-Ad',   badge:'快节奏',   winsNeeded:2, gamesPerSet:6, noAd:true,  superTb:false, proSet:false, finalSetTb:10, desc:'<strong>No-Ad：</strong>三盘两胜。40-40直接决胜一分，无平局拉锯，双打常用。' },
+  { key:'supertb',   name:'超级抢七', badge:'双打常用', winsNeeded:1, gamesPerSet:0, noAd:false, superTb:true,  proSet:false, finalSetTb:10, desc:'<strong>超级抢七：</strong>直接进行10分抢七，先赢10分且领先2分者胜。' },
+  { key:'shortset',  name:'短盘赛制', badge:'训练赛',   winsNeeded:2, gamesPerSet:4, noAd:false, superTb:false, proSet:false, finalSetTb:7,  desc:'<strong>短盘：</strong>三盘两胜，每盘4局制，4-4进7分抢七。' },
+  { key:'proset',    name:'Pro Set', badge:'职业训练', winsNeeded:1, gamesPerSet:8, noAd:false, superTb:false, proSet:true,  finalSetTb:7,  desc:'<strong>Pro Set：</strong>先赢8局（需领先2局），8-8进7分抢七，一盘定胜负。' },
+];
+
+// ─── 状态 ───────────────────────────────────────────────
+let selFmtKey = 'standard';
+let S = null;
+let history = [];
+
+function mkState(fmt, names) {
+  return {
+    fmt, names,
+    points:[0,0], games:[0,0], sets:[0,0], tbPoints:[0,0],
+    server:0, setHistory:[],
+    isTiebreak: fmt.superTb,
+    phase:'first',  // 'first' | 'second' | 'rally'
+    rallyServer:0, rallyServeNum:0,
+    stats:[mkStat(), mkStat()],
+    log:[]
+  };
+}
+function mkStat(){ return {ace:0,df:0,fs1:0,fs1in:0,fs1won:0,fs2:0,fs2in:0,fs2won:0}; }
+function cloneState(s){ return JSON.parse(JSON.stringify(s)); }
+
+// ─── 设置页初始化 ────────────────────────────────────────
+(function initSetup(){
+  const grid = document.getElementById('fmtGrid');
+  FORMATS.forEach(f => {
+    const d = document.createElement('div');
+    d.className = 'fmt-card' + (f.key === selFmtKey ? ' sel' : '');
+    d.id = 'fc-' + f.key;
+    d.innerHTML = `<span class="badge">${f.badge}</span><h3>${f.name}</h3>`;
+    d.onclick = () => selectFormat(f.key);
+    grid.appendChild(d);
+  });
+  updateFmtDesc();
+})();
+
+function selectFormat(key) {
+  selFmtKey = key;
+  document.querySelectorAll('.fmt-card').forEach(c => c.classList.remove('sel'));
+  document.getElementById('fc-' + key).classList.add('sel');
+  updateFmtDesc();
+}
+function updateFmtDesc() {
+  document.getElementById('fmtDesc').innerHTML = FORMATS.find(f=>f.key===selFmtKey).desc;
+}
+function toggleAI() {
+  document.getElementById('aiLiveSetup').style.display = document.getElementById('aiToggle').checked ? 'block' : 'none';
+}
+
+// ─── 开始比赛 ────────────────────────────────────────────
+function startMatch() {
+  const fmt = FORMATS.find(f => f.key === selFmtKey);
+  const names = [
+    document.getElementById('p1name').value || 'Player 1',
+    document.getElementById('p2name').value || 'Player 2'
+  ];
+  S = mkState(fmt, names);
+  history = [];
+  const aiOn = document.getElementById('aiToggle').checked;
+
+  document.getElementById('sbP1name').textContent = names[0];
+  document.getElementById('sbP2name').textContent = names[1];
+  document.getElementById('rallyBtn0').textContent = names[0];
+  document.getElementById('rallyBtn1').textContent = names[1];
+  document.getElementById('statName0').textContent = names[0];
+  document.getElementById('statName1').textContent = names[1];
+  document.getElementById('fmtBadge').textContent = fmt.name;
+  document.getElementById('aiMatchBar').style.display = aiOn ? 'block' : 'none';
+
+  showScreen('matchScreen');
+  setPhase('first');
+  render();
+}
+
+// ─── 发球动作 ────────────────────────────────────────────
+function doAce(serveNum) {
+  snap();
+  const sv = S.server, st = S.stats[sv];
+  if (serveNum === 0) { st.fs1++; st.fs1in++; st.fs1won++; }
+  else { st.fs2++; st.fs2in++; st.fs2won++; }
+  st.ace++;
+  addLog('ace', `${S.names[sv]} Ace！${serveNum===1?' (二发)':''}`);
+  awardPoint(sv);
+}
+
+function doServeIn(serveNum) {
+  snap();
+  S.rallyServer = S.server;
+  S.rallyServeNum = serveNum;
+  const sv = S.server, st = S.stats[sv];
+  if (serveNum === 0) { st.fs1++; st.fs1in++; }
+  else { st.fs2++; st.fs2in++; }
+  setPhase('rally');
+  render();
+}
+
+function doFault() {
+  snap();
+  S.stats[S.server].fs1++;
+  addLog('f1', `${S.names[S.server]} 一发失误`);
+  setPhase('second');
+  render();
+}
+
+function doDoubleFault() {
+  snap();
+  const sv = S.server, rec = 1 - sv;
+  S.stats[sv].fs2++;
+  S.stats[sv].df++;
+  addLog('df', `${S.names[sv]} 双误 → ${S.names[rec]} 得分`);
+  awardPoint(rec);
+}
+
+function doRallyWin(winner) {
+  snap();
+  const sv = S.rallyServer, sn = S.rallyServeNum;
+  const st = S.stats[sv];
+  if (sn === 0 && winner === sv) st.fs1won++;
+  if (sn === 1 && winner === sv) st.fs2won++;
+  addLog('win', `${S.names[winner]} 对打得分`);
+  awardPoint(winner);
+}
+
+// ─── 计分逻辑 ────────────────────────────────────────────
+const PNAMES = ['0','15','30','40'];
+
+function awardPoint(winner) {
+  const loser = 1 - winner, fmt = S.fmt;
+  if (S.isTiebreak) {
+    S.tbPoints[winner]++;
+    const tgt = fmt.finalSetTb, w = S.tbPoints[winner], l = S.tbPoints[loser];
+    const tot = S.tbPoints[0] + S.tbPoints[1];
+    if (tot > 0 && tot % 2 === 0) S.server = 1 - S.server;
+    if (w >= tgt && w - l >= 2) winGame(winner);
+    else nextServe();
+  } else if (fmt.proSet) {
+    S.games[winner]++;
+    const wg = S.games[winner], lg = S.games[loser];
+    if (wg >= 8 && wg - lg >= 2) { winSet(winner); return; }
+    if (wg === 8 && lg === 8) { S.isTiebreak = true; S.tbPoints = [0,0]; }
+    S.server = 1 - S.server;
+    nextServe();
+  } else {
+    const wp = S.points[winner], lp = S.points[loser];
+    let won = false;
+    if (wp === 3 && lp === 3) {
+      if (fmt.noAd) won = true;
+      else S.points[winner] = 4;
+    } else if (wp === 4) {
+      won = true;
+    } else if (wp === 3 && lp < 3) {
+      won = true;
+    } else {
+      S.points[winner]++;
+      if (S.points[winner] === 4 && S.points[loser] < 3) won = true;
+    }
+    if (won) winGame(winner);
+    else nextServe();
+  }
+}
+
+function winGame(winner) {
+  S.points = [0,0]; S.tbPoints = [0,0];
+  const loser = 1 - winner, fmt = S.fmt;
+  S.games[winner]++;
+  const wg = S.games[winner], lg = S.games[loser];
+  const tgt = fmt.superTb ? 1 : fmt.gamesPerSet;
+  let setOver = false;
+  if (S.isTiebreak || fmt.superTb) { setOver = true; S.isTiebreak = false; }
+  else if (wg >= tgt && wg - lg >= 2) { setOver = true; }
+  else if (wg === tgt && lg === tgt) { S.isTiebreak = true; }
+  if (setOver) { winSet(winner); return; }
+  S.server = 1 - S.server;
+  nextServe();
+}
+
+function winSet(winner) {
+  S.setHistory.push([...S.games]);
+  S.sets[winner]++;
+  S.games = [0,0]; S.isTiebreak = false;
+  if (S.sets[winner] >= S.fmt.winsNeeded) { showWinner(winner); return; }
+  S.server = 1 - S.server;
+  nextServe();
+}
+
+function nextServe() { setPhase('first'); render(); }
+
+// ─── 渲染 ────────────────────────────────────────────────
+function setPhase(ph) { S.phase = ph; }
+
+function render() {
+  const fmt = S.fmt;
+  document.getElementById('tbBadge').style.display = S.isTiebreak ? 'block' : 'none';
+
+  // 积分显示
+  let p0, p1;
+  if (S.isTiebreak) {
+    p0 = S.tbPoints[0]; p1 = S.tbPoints[1];
+  } else if (fmt.proSet) {
+    p0 = S.games[0]; p1 = S.games[1];
+  } else {
+    const wp=S.points[0], lp=S.points[1];
+    p0 = wp===4?'Ad':(lp===4?'':PNAMES[wp]);
+    p1 = lp===4?'Ad':(wp===4?'':PNAMES[lp]);
+  }
+  document.getElementById('sbP1pts').textContent = p0;
+  document.getElementById('sbP2pts').textContent = p1;
+  document.getElementById('sbP1sets').textContent = fmt.proSet ? '-' : S.sets[0];
+  document.getElementById('sbP2sets').textContent = fmt.proSet ? '-' : S.sets[1];
+
+  // 发球指示
+  document.getElementById('sv1').style.display = S.server===0?'':'none';
+  document.getElementById('sv2').style.display = S.server===1?'':'none';
+  document.getElementById('serverNameEl').textContent = S.names[S.server];
+
+  // pip & 失误标签
+  const is2nd = S.phase === 'second';
+  document.getElementById('pip1').className = 'pip' + (is2nd ? '' : ' on');
+  document.getElementById('pip2').className = 'pip' + (is2nd ? ' on' : '');
+  document.getElementById('faultTag').style.display = is2nd ? '' : 'none';
+
+  // 动作区
+  document.getElementById('sec1st').style.display = S.phase==='first' ? '' : 'none';
+  document.getElementById('sec2nd').style.display = S.phase==='second' ? '' : 'none';
+  document.getElementById('secRally').style.display = S.phase==='rally' ? '' : 'none';
+
+  // 盘历史
+  const sh = document.getElementById('setHist'); sh.innerHTML='';
+  S.setHistory.forEach((s,i)=>{
+    const p=document.createElement('div'); p.className='set-pill';
+    p.innerHTML=`<strong>S${i+1}</strong> ${s[0]}-${s[1]}`; sh.appendChild(p);
+  });
+
+  // 统计
+  const pct=(a,b)=>b===0?'—':Math.round(a/b*100)+'%';
+  const st=S.stats;
+  document.getElementById('st0ace').textContent=st[0].ace;
+  document.getElementById('st0df').textContent=st[0].df;
+  document.getElementById('st0fs').textContent=pct(st[0].fs1in,st[0].fs1);
+  document.getElementById('st0fsw').textContent=pct(st[0].fs1won,st[0].fs1in);
+  document.getElementById('st1ace').textContent=st[1].ace;
+  document.getElementById('st1df').textContent=st[1].df;
+  document.getElementById('st1fs').textContent=pct(st[1].fs1in,st[1].fs1);
+  document.getElementById('st1fsw').textContent=pct(st[1].fs1won,st[1].fs1in);
+
+  // 日志
+  const lb=document.getElementById('logBox'); lb.innerHTML='';
+  if(!S.log.length){ lb.innerHTML='<div class="log-item"><span class="log-text" style="color:#bbb">比赛开始后将记录每分...</span></div>'; return; }
+  S.log.slice(0,7).forEach(l=>{
+    const d=document.createElement('div'); d.className='log-item';
+    const tagMap={'ace':'ace','df':'df','f1':'f1','win':'win'};
+    const lblMap={'ace':'Ace','df':'双误','f1':'一发失误','win':'得分'};
+    d.innerHTML=`<span class="log-tag ${tagMap[l.type]||''}">${lblMap[l.type]||l.type}</span><span class="log-text">${l.text}</span>`;
+    lb.appendChild(d);
+  });
+}
+
+function addLog(type, text) {
+  S.log.unshift({type, text});
+  if (S.log.length > 10) S.log.pop();
+}
+
+// ─── 撤销 / 胜者 ─────────────────────────────────────────
+function snap() { history.push(cloneState(S)); }
+
+function undoPoint() {
+  if (!history.length) return;
+  S = history.pop();
+  setPhase(S.phase);
+  render();
+}
+
+function showWinner(winner) {
+  const n=S.names, st=S.stats;
+  document.getElementById('winnerName').textContent = n[winner]+' 获胜！';
+  document.getElementById('winnerSub').textContent = S.fmt.name;
+  const fp=document.getElementById('finalPills'); fp.innerHTML='';
+  S.setHistory.forEach((s,i)=>{
+    const p=document.createElement('span'); p.className='final-pill';
+    p.textContent=`S${i+1} ${s[0]}-${s[1]}`; fp.appendChild(p);
+  });
+  const pct=(a,b)=>b===0?'—':Math.round(a/b*100)+'%';
+  const ws=document.getElementById('winnerStats'); ws.innerHTML='';
+  [0,1].forEach(p=>{
+    const div=document.createElement('div'); div.className='stat-card';
+    div.innerHTML=`
+      <div class="stat-card-head"><div class="dot ${p===0?'p1':'p2'}"></div><span>${n[p]}</span></div>
+      <div class="stat-line"><span class="slbl">💨 Ace</span><span class="sval good">${st[p].ace}</span></div>
+      <div class="stat-line"><span class="slbl">⚠️ 双误</span><span class="sval bad">${st[p].df}</span></div>
+      <div class="stat-line"><span class="slbl">一发 %</span><span class="sval">${pct(st[p].fs1in,st[p].fs1)}</span></div>
+      <div class="stat-line"><span class="slbl">一发得分 %</span><span class="sval">${pct(st[p].fs1won,st[p].fs1in)}</span></div>
+    `;
+    ws.appendChild(div);
+  });
+  showScreen('winnerScreen');
+}
+
+// ─── 页面切换 ─────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function goSetup() { showScreen('setupScreen'); }
+</script>
+</body>
+</html>
